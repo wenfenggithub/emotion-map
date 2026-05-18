@@ -1,0 +1,831 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>情绪四象限可视化</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
+<style>
+  :root {
+    --bg: #0f1117;
+    --surface: #1a1d27;
+    --border: #2a2d3a;
+    --text: #e0e0e0;
+    --text-muted: #888;
+    --desire-green: #4caf50;
+    --greed-red: #f44336;
+    --fear-blue: #2196f3;
+    --escape-gray: #9e9e9e;
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, "Segoe UI", Roboto, "Noto Sans SC", sans-serif;
+    line-height: 1.6;
+    scroll-behavior: smooth;
+  }
+
+  header {
+    text-align: center;
+    padding: 60px 20px 40px;
+    background: linear-gradient(180deg, #1a1d2a 0%, var(--bg) 100%);
+  }
+  header h1 { font-size: 2.4rem; margin-bottom: 12px; letter-spacing: 2px; }
+  header p { color: var(--text-muted); font-size: 1.1rem; max-width: 600px; margin: 0 auto; }
+
+  section {
+    max-width: 960px;
+    margin: 0 auto 60px;
+    padding: 0 20px;
+  }
+  section > h2 {
+    font-size: 1.6rem;
+    margin-bottom: 8px;
+    padding-bottom: 8px;
+    border-bottom: 1px solid var(--border);
+  }
+  section > p.desc {
+    color: var(--text-muted);
+    margin-bottom: 24px;
+    font-size: 0.95rem;
+  }
+
+  /* ===== 1. 四象限矩阵 ===== */
+  .matrix-wrapper { position: relative; padding: 36px 0; }
+  .axis-label {
+    position: absolute;
+    color: var(--text-muted);
+    font-size: 0.85rem;
+    white-space: nowrap;
+  }
+  .axis-label.top    { top: 0; left: 50%; transform: translateX(-50%); }
+  .axis-label.bottom { bottom: 0; left: 50%; transform: translateX(-50%); }
+  .axis-label.left   { left: 0; top: 50%; transform: translateY(-50%) rotate(-90deg); }
+  .axis-label.right  { right: 0; top: 50%; transform: translateY(-50%) rotate(90deg); }
+
+  .matrix {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 16px;
+    max-width: 720px;
+    margin: 0 auto;
+  }
+  .quad-card {
+    background: var(--surface);
+    border-radius: 12px;
+    padding: 28px 24px;
+    border-left: 4px solid;
+    transition: transform 0.25s, box-shadow 0.25s;
+  }
+  .quad-card:hover {
+    transform: translateY(-4px);
+    box-shadow: 0 8px 24px rgba(0,0,0,0.4);
+  }
+  .quad-card h3 { font-size: 1.3rem; margin-bottom: 8px; }
+  .quad-card .subtitle { font-size: 0.85rem; color: var(--text-muted); margin-bottom: 12px; }
+  .quad-card ul { padding-left: 18px; font-size: 0.9rem; }
+  .quad-card ul li { margin-bottom: 4px; }
+
+  .q-desire  { border-color: var(--desire-green); }
+  .q-desire h3 { color: var(--desire-green); }
+  .q-greed   { border-color: var(--greed-red); }
+  .q-greed h3  { color: var(--greed-red); }
+  .q-fear    { border-color: var(--fear-blue); }
+  .q-fear h3   { color: var(--fear-blue); }
+  .q-escape  { border-color: var(--escape-gray); }
+  .q-escape h3 { color: var(--escape-gray); }
+
+  /* ===== 2. 雷达图 ===== */
+  .radar-container {
+    max-width: 560px;
+    margin: 0 auto;
+    background: var(--surface);
+    border-radius: 12px;
+    padding: 24px;
+  }
+
+  /* ===== 3. 表格 ===== */
+  .table-wrap { overflow-x: auto; }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.9rem;
+    background: var(--surface);
+    border-radius: 12px;
+    overflow: hidden;
+  }
+  th, td { padding: 12px 14px; text-align: left; border-bottom: 1px solid var(--border); }
+  th { background: #22253a; font-weight: 600; white-space: nowrap; }
+  td:first-child { font-weight: 600; }
+
+  /* ===== 4. 情绪光谱 ===== */
+  .spectrum { max-width: 720px; margin: 0 auto; }
+  .spectrum-row {
+    position: relative;
+    height: 80px;
+    border-radius: 12px;
+    margin-bottom: 16px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 28px;
+    font-weight: 600;
+    font-size: 1rem;
+  }
+  .spectrum-row.push {
+    background: linear-gradient(90deg, var(--desire-green), #c8a800, var(--greed-red));
+  }
+  .spectrum-row.pull {
+    background: linear-gradient(90deg, var(--fear-blue), #6a6a8a, var(--escape-gray));
+  }
+  .spectrum-row span {
+    background: rgba(0,0,0,0.45);
+    padding: 4px 14px;
+    border-radius: 20px;
+  }
+  .spectrum-arrow {
+    text-align: center;
+    color: var(--text-muted);
+    font-size: 0.85rem;
+    margin-bottom: 4px;
+  }
+
+  /* ===== 5. 流动动画 ===== */
+  .flow-canvas {
+    position: relative;
+    width: 400px;
+    height: 400px;
+    margin: 0 auto;
+  }
+  .flow-node {
+    position: absolute;
+    width: 100px;
+    height: 100px;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-weight: 700;
+    font-size: 1.1rem;
+    z-index: 2;
+    animation: pulse 3s ease-in-out infinite;
+  }
+  .flow-node.n-desire { top: 20px; left: 40px; background: rgba(76,175,80,0.25); border: 2px solid var(--desire-green); color: var(--desire-green); animation-delay: 0s; }
+  .flow-node.n-greed  { top: 20px; right: 40px; background: rgba(244,67,54,0.25); border: 2px solid var(--greed-red); color: var(--greed-red); animation-delay: 0.75s; }
+  .flow-node.n-fear   { bottom: 20px; left: 40px; background: rgba(33,150,243,0.25); border: 2px solid var(--fear-blue); color: var(--fear-blue); animation-delay: 1.5s; }
+  .flow-node.n-escape { bottom: 20px; right: 40px; background: rgba(158,158,158,0.25); border: 2px solid var(--escape-gray); color: var(--escape-gray); animation-delay: 2.25s; }
+
+  .flow-center {
+    position: absolute;
+    top: 50%; left: 50%;
+    transform: translate(-50%, -50%);
+    width: 80px; height: 80px;
+    border-radius: 50%;
+    background: rgba(255,215,0,0.15);
+    border: 2px solid #ffd700;
+    color: #ffd700;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-weight: 700;
+    font-size: 1rem;
+    z-index: 3;
+  }
+
+  /* SVG arrows */
+  .flow-svg {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    z-index: 1;
+  }
+  .flow-svg line {
+    stroke-width: 2;
+    stroke-dasharray: 8 4;
+  }
+  .arrow-dg { stroke: #c8a800; }
+  .arrow-fe { stroke: #6a6a8a; }
+  .arrow-df { stroke: #3a8a5a; }
+  .arrow-ge { stroke: #b04a4a; }
+
+  @keyframes pulse {
+    0%, 100% { transform: scale(1); }
+    50% { transform: scale(1.08); }
+  }
+  @keyframes dash {
+    to { stroke-dashoffset: -24; }
+  }
+  .flow-svg line { animation: dash 1.5s linear infinite; }
+
+  /* ===== 6. 情绪散点图 ===== */
+  .scatter-plot {
+    position: relative;
+    width: 100%;
+    max-width: 800px;
+    aspect-ratio: 1;
+    margin: 0 auto;
+    background: var(--surface);
+    border-radius: 12px;
+    overflow: hidden;
+  }
+  .scatter-plot .quadrant-bg {
+    position: absolute;
+    width: 50%;
+    height: 50%;
+  }
+  .scatter-plot .quadrant-bg.q-tl { top: 0; left: 0; background: rgba(76,175,80,0.06); }
+  .scatter-plot .quadrant-bg.q-tr { top: 0; right: 0; background: rgba(244,67,54,0.06); }
+  .scatter-plot .quadrant-bg.q-bl { bottom: 0; left: 0; background: rgba(33,150,243,0.06); }
+  .scatter-plot .quadrant-bg.q-br { bottom: 0; right: 0; background: rgba(158,158,158,0.06); }
+  .scatter-plot .axis-line-h,
+  .scatter-plot .axis-line-v {
+    position: absolute;
+    background: var(--border);
+  }
+  .scatter-plot .axis-line-h { width: 100%; height: 1px; top: 50%; left: 0; }
+  .scatter-plot .axis-line-v { height: 100%; width: 1px; left: 50%; top: 0; }
+  .scatter-plot .axis-text {
+    position: absolute;
+    color: var(--text-muted);
+    font-size: 0.78rem;
+    white-space: nowrap;
+  }
+  .scatter-plot .axis-text.at-top { top: 8px; left: 50%; transform: translateX(-50%); }
+  .scatter-plot .axis-text.at-bottom { bottom: 8px; left: 50%; transform: translateX(-50%); }
+  .scatter-plot .axis-text.at-left { left: 8px; top: 50%; transform: translateY(-50%); }
+  .scatter-plot .axis-text.at-right { right: 8px; top: 50%; transform: translateY(-50%); }
+  .scatter-plot .qlabel {
+    position: absolute;
+    font-size: 1.1rem;
+    font-weight: 700;
+    opacity: 0.18;
+    pointer-events: none;
+  }
+  .scatter-plot .qlabel.ql-tl { top: 16px; left: 20px; color: var(--desire-green); }
+  .scatter-plot .qlabel.ql-tr { top: 16px; right: 20px; color: var(--greed-red); }
+  .scatter-plot .qlabel.ql-bl { bottom: 16px; left: 20px; color: var(--fear-blue); }
+  .scatter-plot .qlabel.ql-br { bottom: 16px; right: 20px; color: var(--escape-gray); }
+  .emotion-dot {
+    position: absolute;
+    transform: translate(-50%, -50%);
+    cursor: default;
+    text-align: center;
+    transition: transform 0.2s;
+    z-index: 2;
+  }
+  .emotion-dot:hover { transform: translate(-50%, -50%) scale(1.35); z-index: 10; }
+  .emotion-dot .dot {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    margin: 0 auto 2px;
+    opacity: 0.9;
+  }
+  .emotion-dot .dot-label {
+    font-size: 0.68rem;
+    white-space: nowrap;
+    color: var(--text);
+    opacity: 0.85;
+    text-shadow: 0 1px 4px rgba(0,0,0,0.8);
+  }
+  .emotion-dot:hover .dot-label { opacity: 1; font-weight: 600; }
+
+  .scatter-legend {
+    display: flex;
+    justify-content: center;
+    gap: 24px;
+    margin-top: 16px;
+    flex-wrap: wrap;
+  }
+  .scatter-legend span {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 0.85rem;
+    color: var(--text-muted);
+  }
+  .scatter-legend .swatch {
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+    display: inline-block;
+  }
+
+  /* responsive */
+  @media (max-width: 600px) {
+    header h1 { font-size: 1.6rem; }
+    .matrix { grid-template-columns: 1fr; }
+    .flow-canvas { width: 320px; height: 320px; }
+    .flow-node { width: 80px; height: 80px; font-size: 0.9rem; }
+    .flow-center { width: 64px; height: 64px; font-size: 0.85rem; }
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>情绪四象限模型</h1>
+  <p>进取 · 贪婪 · 恐惧 · 逃避 —— 从多维视角理解人类情绪与行为的底层驱动力</p>
+</header>
+
+<!-- ===== 1. 四象限矩阵 ===== -->
+<section>
+  <h2>1. 四象限矩阵</h2>
+  <p class="desc">两条核心轴线划分出四种基本情绪状态：纵轴为「推动/扩张 ↔ 收缩/保护」，横轴为「可控 ↔ 失控」。</p>
+  <div class="matrix-wrapper">
+    <div class="axis-label top">↑ 推动 / 扩张</div>
+    <div class="axis-label bottom">↓ 收缩 / 保护</div>
+    <div class="axis-label left">可控 ←</div>
+    <div class="axis-label right">→ 失控</div>
+    <div class="matrix">
+      <div class="quad-card q-desire">
+        <h3>进取</h3>
+        <div class="subtitle">推动 × 可控</div>
+        <ul>
+          <li>健康的内驱力与追求</li>
+          <li>目标明确，行动有节制</li>
+          <li>创造力与成长的源泉</li>
+          <li>能量充沛但方向清晰</li>
+        </ul>
+      </div>
+      <div class="quad-card q-greed">
+        <h3>贪婪</h3>
+        <div class="subtitle">推动 × 失控</div>
+        <ul>
+          <li>进取失去节制后的状态</li>
+          <li>永不满足，过度索取</li>
+          <li>短视冲动，忽略后果</li>
+          <li>高能量但方向混乱</li>
+        </ul>
+      </div>
+      <div class="quad-card q-fear">
+        <h3>恐惧</h3>
+        <div class="subtitle">收缩 × 可控</div>
+        <ul>
+          <li>合理的风险预警机制</li>
+          <li>谨慎评估，保护自我</li>
+          <li>激发准备与应对行动</li>
+          <li>适度紧张带来专注</li>
+        </ul>
+      </div>
+      <div class="quad-card q-escape">
+        <h3>逃避</h3>
+        <div class="subtitle">收缩 × 失控</div>
+        <ul>
+          <li>恐惧失控后的回避反应</li>
+          <li>麻木、退缩、否认现实</li>
+          <li>能量耗竭，行动瘫痪</li>
+          <li>切断与外界的连接</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ===== 2. 雷达图 ===== -->
+<section>
+  <h2>2. 多维雷达对比</h2>
+  <p class="desc">从五个维度直观对比四种情绪状态的特征差异。</p>
+  <div class="radar-container">
+    <canvas id="radarChart"></canvas>
+  </div>
+</section>
+
+<!-- ===== 3. 表格对比 ===== -->
+<section>
+  <h2>3. 结构化属性对比</h2>
+  <p class="desc">系统化地呈现每种情绪状态的详细特征与应对策略。</p>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>状态</th>
+          <th>方向</th>
+          <th>控制度</th>
+          <th>触发条件</th>
+          <th>表现形式</th>
+          <th>健康表现</th>
+          <th>失控表现</th>
+          <th>应对策略</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr style="color:var(--desire-green)">
+          <td>欲望</td><td>推动/扩张</td><td>可控</td>
+          <td>目标、理想、好奇心</td>
+          <td>积极行动、规划</td>
+          <td>努力奋斗、持续学习</td>
+          <td>→ 滑向贪婪</td>
+          <td>设定边界、定期反思</td>
+        </tr>
+        <tr style="color:var(--greed-red)">
+          <td>贪婪</td><td>推动/扩张</td><td>失控</td>
+          <td>不满足感、比较心</td>
+          <td>过度索取、囤积</td>
+          <td>—</td>
+          <td>成瘾、剥削、自毁</td>
+          <td>觉察满足、练习感恩</td>
+        </tr>
+        <tr style="color:var(--fear-blue)">
+          <td>恐惧</td><td>收缩/保护</td><td>可控</td>
+          <td>威胁、不确定性</td>
+          <td>警惕、评估风险</td>
+          <td>谨慎决策、未雨绸缪</td>
+          <td>→ 滑向逃避</td>
+          <td>理性分析、渐进暴露</td>
+        </tr>
+        <tr style="color:var(--escape-gray)">
+          <td>逃避</td><td>收缩/保护</td><td>失控</td>
+          <td>压倒性压力、创伤</td>
+          <td>回避、麻木、否认</td>
+          <td>—</td>
+          <td>社交隔离、成瘾逃避</td>
+          <td>安全环境、专业支持</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<!-- ===== 4. 情绪光谱 ===== -->
+<section>
+  <h2>4. 情绪光谱</h2>
+  <p class="desc">情绪并非非黑即白——从可控到失控是一个连续渐变的过程。</p>
+  <div class="spectrum">
+    <div class="spectrum-arrow">← 可控 ————————— 失控 →</div>
+    <div class="spectrum-row push">
+      <span>欲望</span>
+      <span style="font-size:0.8rem;opacity:0.8">渐失控制</span>
+      <span>贪婪</span>
+    </div>
+    <div class="spectrum-arrow">← 可控 ————————— 失控 →</div>
+    <div class="spectrum-row pull">
+      <span>恐惧</span>
+      <span style="font-size:0.8rem;opacity:0.8">渐失控制</span>
+      <span>逃避</span>
+    </div>
+    <p style="text-align:center;color:var(--text-muted);margin-top:16px;font-size:0.9rem;">
+      上行：推动/扩张方向 &nbsp;|&nbsp; 下行：收缩/保护方向
+    </p>
+  </div>
+</section>
+
+<!-- ===== 5. 流动动画 ===== -->
+<section>
+  <h2>5. 象限流动关系</h2>
+  <p class="desc">四种情绪状态之间存在动态转化路径，「觉察」是回归平衡的核心。</p>
+  <div class="flow-canvas">
+    <svg class="flow-svg" viewBox="0 0 400 400">
+      <!-- 欲望→贪婪 -->
+      <line class="arrow-dg" x1="140" y1="70" x2="260" y2="70" marker-end="url(#ah-dg)"/>
+      <!-- 恐惧→逃避 -->
+      <line class="arrow-fe" x1="140" y1="330" x2="260" y2="330" marker-end="url(#ah-fe)"/>
+      <!-- 欲望→恐惧 -->
+      <line class="arrow-df" x1="90" y1="120" x2="90" y2="280" marker-end="url(#ah-df)"/>
+      <!-- 贪婪→逃避 -->
+      <line class="arrow-ge" x1="310" y1="120" x2="310" y2="280" marker-end="url(#ah-ge)"/>
+      <defs>
+        <marker id="ah-dg" markerWidth="8" markerHeight="6" refX="8" refY="3" orient="auto"><path d="#c8a800" fill="#c8a800" d="M0,0 L8,3 L0,6 Z"/></marker>
+        <marker id="ah-fe" markerWidth="8" markerHeight="6" refX="8" refY="3" orient="auto"><path fill="#6a6a8a" d="M0,0 L8,3 L0,6 Z"/></marker>
+        <marker id="ah-df" markerWidth="8" markerHeight="6" refX="8" refY="3" orient="auto"><path fill="#3a8a5a" d="M0,0 L8,3 L0,6 Z"/></marker>
+        <marker id="ah-ge" markerWidth="8" markerHeight="6" refX="8" refY="3" orient="auto"><path fill="#b04a4a" d="M0,0 L8,3 L0,6 Z"/></marker>
+      </defs>
+    </svg>
+    <div class="flow-node n-desire">欲望</div>
+    <div class="flow-node n-greed">贪婪</div>
+    <div class="flow-node n-fear">恐惧</div>
+    <div class="flow-node n-escape">逃避</div>
+    <div class="flow-center">觉察</div>
+  </div>
+  <p style="text-align:center;color:var(--text-muted);margin-top:20px;font-size:0.85rem;">
+    虚线箭头表示失控时的滑动方向 &nbsp;|&nbsp; 觉察是回归可控状态的关键
+  </p>
+</section>
+
+<!-- ===== 6. 情绪散点四象限 ===== -->
+<section>
+  <h2>6. 50种情绪四象限分布</h2>
+  <p class="desc">将50种常见情绪按「可控↔失控」(X轴) 与「收缩↔推动」(Y轴) 两个维度定位在四象限中，直观呈现每种情绪的本质归属。</p>
+  <div class="scatter-plot" id="scatterPlot">
+    <div class="quadrant-bg q-tl"></div>
+    <div class="quadrant-bg q-tr"></div>
+    <div class="quadrant-bg q-bl"></div>
+    <div class="quadrant-bg q-br"></div>
+    <div class="axis-line-h"></div>
+    <div class="axis-line-v"></div>
+    <div class="axis-text at-top">↑ 推动 / 扩张</div>
+    <div class="axis-text at-bottom">↓ 收缩 / 保护</div>
+    <div class="axis-text at-left">可控 ←</div>
+    <div class="axis-text at-right">→ 失控</div>
+    <div class="qlabel ql-tl">欲望</div>
+    <div class="qlabel ql-tr">贪婪</div>
+    <div class="qlabel ql-bl">恐惧</div>
+    <div class="qlabel ql-br">逃避</div>
+  </div>
+  <div class="scatter-legend">
+    <span><span class="swatch" style="background:var(--desire-green)"></span>欲望象限 (推动×可控)</span>
+    <span><span class="swatch" style="background:var(--greed-red)"></span>贪婪象限 (推动×失控)</span>
+    <span><span class="swatch" style="background:var(--fear-blue)"></span>恐惧象限 (收缩×可控)</span>
+    <span><span class="swatch" style="background:var(--escape-gray)"></span>逃避象限 (收缩×失控)</span>
+  </div>
+</section>
+
+<!-- ===== 7. 100种情绪散点四象限 ===== -->
+<section>
+  <h2>7. 100种情绪四象限分布</h2>
+  <p class="desc">将100种人类情绪按「可控↔失控」(X轴) 与「收缩↔推动」(Y轴) 精确定位，全景式呈现情绪版图。悬停查看详情。</p>
+  <div class="scatter-plot" id="scatterPlot100">
+    <div class="quadrant-bg q-tl"></div>
+    <div class="quadrant-bg q-tr"></div>
+    <div class="quadrant-bg q-bl"></div>
+    <div class="quadrant-bg q-br"></div>
+    <div class="axis-line-h"></div>
+    <div class="axis-line-v"></div>
+    <div class="axis-text at-top">↑ 推动 / 扩张</div>
+    <div class="axis-text at-bottom">↓ 收缩 / 保护</div>
+    <div class="axis-text at-left">可控 ←</div>
+    <div class="axis-text at-right">→ 失控</div>
+    <div class="qlabel ql-tl">欲望</div>
+    <div class="qlabel ql-tr">贪婪</div>
+    <div class="qlabel ql-bl">恐惧</div>
+    <div class="qlabel ql-br">逃避</div>
+  </div>
+  <div class="scatter-legend">
+    <span><span class="swatch" style="background:var(--desire-green)"></span>欲望象限 (推动×可控)</span>
+    <span><span class="swatch" style="background:var(--greed-red)"></span>贪婪象限 (推动×失控)</span>
+    <span><span class="swatch" style="background:var(--fear-blue)"></span>恐惧象限 (收缩×可控)</span>
+    <span><span class="swatch" style="background:var(--escape-gray)"></span>逃避象限 (收缩×失控)</span>
+  </div>
+</section>
+
+<footer style="text-align:center;padding:40px 20px;color:var(--text-muted);font-size:0.8rem;border-top:1px solid var(--border);">
+  情绪四象限模型 · 可视化探索
+</footer>
+
+<script>
+  // 雷达图
+  const ctx = document.getElementById('radarChart').getContext('2d');
+  new Chart(ctx, {
+    type: 'radar',
+    data: {
+      labels: ['能量水平', '控制程度', '驱动力', '风险程度', '社会适应性'],
+      datasets: [
+        {
+          label: '欲望',
+          data: [80, 85, 90, 30, 85],
+          borderColor: '#4caf50',
+          backgroundColor: 'rgba(76,175,80,0.15)',
+          pointBackgroundColor: '#4caf50',
+        },
+        {
+          label: '贪婪',
+          data: [95, 20, 95, 90, 25],
+          borderColor: '#f44336',
+          backgroundColor: 'rgba(244,67,54,0.15)',
+          pointBackgroundColor: '#f44336',
+        },
+        {
+          label: '恐惧',
+          data: [60, 70, 50, 50, 65],
+          borderColor: '#2196f3',
+          backgroundColor: 'rgba(33,150,243,0.15)',
+          pointBackgroundColor: '#2196f3',
+        },
+        {
+          label: '逃避',
+          data: [15, 10, 10, 70, 15],
+          borderColor: '#9e9e9e',
+          backgroundColor: 'rgba(158,158,158,0.15)',
+          pointBackgroundColor: '#9e9e9e',
+        }
+      ]
+    },
+    options: {
+      responsive: true,
+      scales: {
+        r: {
+          beginAtZero: true,
+          max: 100,
+          ticks: { stepSize: 20, color: '#666', backdropColor: 'transparent' },
+          grid: { color: '#2a2d3a' },
+          angleLines: { color: '#2a2d3a' },
+          pointLabels: { color: '#ccc', font: { size: 13 } }
+        }
+      },
+      plugins: {
+        legend: { labels: { color: '#ccc', padding: 16, font: { size: 13 } } }
+      }
+    }
+  });
+
+  // 6. 情绪散点图
+  const emotions = [
+    // 欲望象限 (推动×可控) — x:0~0.5, y:0.5~1  (低x=可控, 高y=推动)
+    { name: '好奇心', x: 0.12, y: 0.72, q: 'desire' },
+    { name: '热情',   x: 0.18, y: 0.85, q: 'desire' },
+    { name: '动力',   x: 0.14, y: 0.68, q: 'desire' },
+    { name: '期待',   x: 0.22, y: 0.63, q: 'desire' },
+    { name: '志向',   x: 0.08, y: 0.80, q: 'desire' },
+    { name: '渴望',   x: 0.32, y: 0.76, q: 'desire' },
+    { name: '希望',   x: 0.16, y: 0.58, q: 'desire' },
+    { name: '自信',   x: 0.10, y: 0.71, q: 'desire' },
+    { name: '决心',   x: 0.07, y: 0.88, q: 'desire' },
+    { name: '兴趣',   x: 0.20, y: 0.55, q: 'desire' },
+    { name: '喜悦',   x: 0.15, y: 0.65, q: 'desire' },
+    { name: '感恩',   x: 0.06, y: 0.54, q: 'desire' },
+    { name: '满足',   x: 0.05, y: 0.52, q: 'desire' },
+    // 贪婪象限 (推动×失控) — x:0.5~1, y:0.5~1
+    { name: '狂热',   x: 0.78, y: 0.86, q: 'greed' },
+    { name: '嫉妒',   x: 0.68, y: 0.63, q: 'greed' },
+    { name: '贪欲',   x: 0.88, y: 0.82, q: 'greed' },
+    { name: '执念',   x: 0.82, y: 0.74, q: 'greed' },
+    { name: '傲慢',   x: 0.65, y: 0.70, q: 'greed' },
+    { name: '冲动',   x: 0.72, y: 0.80, q: 'greed' },
+    { name: '暴怒',   x: 0.92, y: 0.92, q: 'greed' },
+    { name: '狂喜',   x: 0.62, y: 0.88, q: 'greed' },
+    { name: '躁动',   x: 0.58, y: 0.62, q: 'greed' },
+    { name: '控制欲', x: 0.55, y: 0.75, q: 'greed' },
+    { name: '报复心', x: 0.85, y: 0.68, q: 'greed' },
+    { name: '虚荣',   x: 0.60, y: 0.58, q: 'greed' },
+    { name: '愤怒',   x: 0.75, y: 0.78, q: 'greed' },
+    // 恐惧象限 (收缩×可控) — x:0~0.5, y:0~0.5
+    { name: '警觉',   x: 0.12, y: 0.38, q: 'fear' },
+    { name: '担忧',   x: 0.22, y: 0.32, q: 'fear' },
+    { name: '紧张',   x: 0.28, y: 0.36, q: 'fear' },
+    { name: '谨慎',   x: 0.08, y: 0.42, q: 'fear' },
+    { name: '不安',   x: 0.30, y: 0.28, q: 'fear' },
+    { name: '焦虑',   x: 0.38, y: 0.24, q: 'fear' },
+    { name: '羞怯',   x: 0.18, y: 0.22, q: 'fear' },
+    { name: '内疚',   x: 0.24, y: 0.18, q: 'fear' },
+    { name: '忧虑',   x: 0.20, y: 0.35, q: 'fear' },
+    { name: '惭愧',   x: 0.32, y: 0.20, q: 'fear' },
+    { name: '悲伤',   x: 0.16, y: 0.14, q: 'fear' },
+    { name: '失落',   x: 0.25, y: 0.25, q: 'fear' },
+    { name: '敬畏',   x: 0.10, y: 0.45, q: 'fear' },
+    // 逃避象限 (收缩×失控) — x:0.5~1, y:0~0.5
+    { name: '恐慌',   x: 0.82, y: 0.15, q: 'escape' },
+    { name: '绝望',   x: 0.88, y: 0.08, q: 'escape' },
+    { name: '麻木',   x: 0.92, y: 0.22, q: 'escape' },
+    { name: '崩溃',   x: 0.93, y: 0.06, q: 'escape' },
+    { name: '抑郁',   x: 0.76, y: 0.12, q: 'escape' },
+    { name: '无助',   x: 0.80, y: 0.20, q: 'escape' },
+    { name: '空虚',   x: 0.85, y: 0.28, q: 'escape' },
+    { name: '冷漠',   x: 0.70, y: 0.32, q: 'escape' },
+    { name: '自弃',   x: 0.86, y: 0.10, q: 'escape' },
+    { name: '否认',   x: 0.65, y: 0.26, q: 'escape' },
+    { name: '解离',   x: 0.90, y: 0.30, q: 'escape' },
+    { name: '厌倦',   x: 0.58, y: 0.38, q: 'escape' },
+    { name: '惊恐',   x: 0.75, y: 0.08, q: 'escape' },
+  ];
+
+  const colorMap = {
+    desire: '#4caf50',
+    greed:  '#f44336',
+    fear:   '#2196f3',
+    escape: '#9e9e9e'
+  };
+
+  const plot = document.getElementById('scatterPlot');
+  emotions.forEach(e => {
+    const dot = document.createElement('div');
+    dot.className = 'emotion-dot';
+    // x: 0=left(可控), 1=right(失控)  — map to 4%~96%
+    // y: 0=bottom(收缩), 1=top(推动)  — invert for CSS top
+    const px = 4 + e.x * 92;
+    const py = 4 + (1 - e.y) * 92;
+    dot.style.left = px + '%';
+    dot.style.top  = py + '%';
+    const c = colorMap[e.q];
+    dot.innerHTML = `<div class="dot" style="background:${c}"></div><div class="dot-label">${e.name}</div>`;
+    dot.title = `${e.name}  (失控度:${e.x.toFixed(2)}, 推动度:${e.y.toFixed(2)})`;
+    plot.appendChild(dot);
+  });
+
+  // 7. 100种情绪散点图
+  const emotions100 = [
+    // ========== 欲望象限 (推动×可控) — 25个 ==========
+    { name: '好奇心',   x: 0.12, y: 0.72, q: 'desire' },
+    { name: '热情',     x: 0.18, y: 0.85, q: 'desire' },
+    { name: '动力',     x: 0.14, y: 0.68, q: 'desire' },
+    { name: '期待',     x: 0.22, y: 0.63, q: 'desire' },
+    { name: '志向',     x: 0.08, y: 0.80, q: 'desire' },
+    { name: '渴望',     x: 0.32, y: 0.76, q: 'desire' },
+    { name: '希望',     x: 0.16, y: 0.58, q: 'desire' },
+    { name: '自信',     x: 0.10, y: 0.71, q: 'desire' },
+    { name: '决心',     x: 0.07, y: 0.88, q: 'desire' },
+    { name: '兴趣',     x: 0.20, y: 0.55, q: 'desire' },
+    { name: '喜悦',     x: 0.15, y: 0.65, q: 'desire' },
+    { name: '感恩',     x: 0.06, y: 0.54, q: 'desire' },
+    { name: '满足',     x: 0.05, y: 0.52, q: 'desire' },
+    { name: '自豪',     x: 0.17, y: 0.78, q: 'desire' },
+    { name: '乐观',     x: 0.11, y: 0.74, q: 'desire' },
+    { name: '勇气',     x: 0.09, y: 0.83, q: 'desire' },
+    { name: '专注',     x: 0.06, y: 0.66, q: 'desire' },
+    { name: '愉悦',     x: 0.13, y: 0.60, q: 'desire' },
+    { name: '欣赏',     x: 0.08, y: 0.57, q: 'desire' },
+    { name: '信任',     x: 0.04, y: 0.62, q: 'desire' },
+    { name: '幸福',     x: 0.10, y: 0.76, q: 'desire' },
+    { name: '激励',     x: 0.25, y: 0.82, q: 'desire' },
+    { name: '坚韧',     x: 0.05, y: 0.86, q: 'desire' },
+    { name: '温暖',     x: 0.07, y: 0.59, q: 'desire' },
+    { name: '爱慕',     x: 0.28, y: 0.70, q: 'desire' },
+    // ========== 贪婪象限 (推动×失控) — 25个 ==========
+    { name: '狂热',     x: 0.78, y: 0.86, q: 'greed' },
+    { name: '嫉妒',     x: 0.68, y: 0.63, q: 'greed' },
+    { name: '贪欲',     x: 0.88, y: 0.82, q: 'greed' },
+    { name: '执念',     x: 0.82, y: 0.74, q: 'greed' },
+    { name: '傲慢',     x: 0.65, y: 0.70, q: 'greed' },
+    { name: '冲动',     x: 0.72, y: 0.80, q: 'greed' },
+    { name: '暴怒',     x: 0.92, y: 0.92, q: 'greed' },
+    { name: '狂喜',     x: 0.62, y: 0.88, q: 'greed' },
+    { name: '躁动',     x: 0.58, y: 0.62, q: 'greed' },
+    { name: '控制欲',   x: 0.55, y: 0.75, q: 'greed' },
+    { name: '报复心',   x: 0.85, y: 0.68, q: 'greed' },
+    { name: '虚荣',     x: 0.60, y: 0.58, q: 'greed' },
+    { name: '愤怒',     x: 0.75, y: 0.78, q: 'greed' },
+    { name: '偏执',     x: 0.80, y: 0.66, q: 'greed' },
+    { name: '攻击性',   x: 0.88, y: 0.85, q: 'greed' },
+    { name: '自恋',     x: 0.70, y: 0.72, q: 'greed' },
+    { name: '贪婪',     x: 0.90, y: 0.78, q: 'greed' },
+    { name: '鲁莽',     x: 0.76, y: 0.84, q: 'greed' },
+    { name: '占有欲',   x: 0.74, y: 0.67, q: 'greed' },
+    { name: '敌意',     x: 0.83, y: 0.72, q: 'greed' },
+    { name: '亢奋',     x: 0.66, y: 0.90, q: 'greed' },
+    { name: '轻蔑',     x: 0.62, y: 0.55, q: 'greed' },
+    { name: '妄想',     x: 0.94, y: 0.88, q: 'greed' },
+    { name: '赌性',     x: 0.86, y: 0.76, q: 'greed' },
+    { name: '挑衅',     x: 0.68, y: 0.82, q: 'greed' },
+    // ========== 恐惧象限 (收缩×可控) — 25个 ==========
+    { name: '警觉',     x: 0.12, y: 0.38, q: 'fear' },
+    { name: '担忧',     x: 0.22, y: 0.32, q: 'fear' },
+    { name: '紧张',     x: 0.28, y: 0.36, q: 'fear' },
+    { name: '谨慎',     x: 0.08, y: 0.42, q: 'fear' },
+    { name: '不安',     x: 0.30, y: 0.28, q: 'fear' },
+    { name: '焦虑',     x: 0.38, y: 0.24, q: 'fear' },
+    { name: '羞怯',     x: 0.18, y: 0.22, q: 'fear' },
+    { name: '内疚',     x: 0.24, y: 0.18, q: 'fear' },
+    { name: '忧虑',     x: 0.20, y: 0.35, q: 'fear' },
+    { name: '惭愧',     x: 0.32, y: 0.20, q: 'fear' },
+    { name: '悲伤',     x: 0.16, y: 0.14, q: 'fear' },
+    { name: '失落',     x: 0.25, y: 0.25, q: 'fear' },
+    { name: '敬畏',     x: 0.10, y: 0.45, q: 'fear' },
+    { name: '犹豫',     x: 0.15, y: 0.40, q: 'fear' },
+    { name: '拘谨',     x: 0.06, y: 0.36, q: 'fear' },
+    { name: '多疑',     x: 0.34, y: 0.30, q: 'fear' },
+    { name: '自卑',     x: 0.26, y: 0.16, q: 'fear' },
+    { name: '哀愁',     x: 0.14, y: 0.20, q: 'fear' },
+    { name: '遗憾',     x: 0.20, y: 0.28, q: 'fear' },
+    { name: '思念',     x: 0.18, y: 0.34, q: 'fear' },
+    { name: '孤独',     x: 0.22, y: 0.12, q: 'fear' },
+    { name: '羞耻',     x: 0.36, y: 0.15, q: 'fear' },
+    { name: '脆弱',     x: 0.28, y: 0.22, q: 'fear' },
+    { name: '怀疑',     x: 0.32, y: 0.38, q: 'fear' },
+    { name: '戒备',     x: 0.10, y: 0.44, q: 'fear' },
+    // ========== 逃避象限 (收缩×失控) — 25个 ==========
+    { name: '恐慌',     x: 0.82, y: 0.15, q: 'escape' },
+    { name: '绝望',     x: 0.88, y: 0.08, q: 'escape' },
+    { name: '麻木',     x: 0.92, y: 0.22, q: 'escape' },
+    { name: '崩溃',     x: 0.93, y: 0.06, q: 'escape' },
+    { name: '抑郁',     x: 0.76, y: 0.12, q: 'escape' },
+    { name: '无助',     x: 0.80, y: 0.20, q: 'escape' },
+    { name: '空虚',     x: 0.85, y: 0.28, q: 'escape' },
+    { name: '冷漠',     x: 0.70, y: 0.32, q: 'escape' },
+    { name: '自弃',     x: 0.86, y: 0.10, q: 'escape' },
+    { name: '否认',     x: 0.65, y: 0.26, q: 'escape' },
+    { name: '解离',     x: 0.90, y: 0.30, q: 'escape' },
+    { name: '厌倦',     x: 0.58, y: 0.38, q: 'escape' },
+    { name: '惊恐',     x: 0.75, y: 0.08, q: 'escape' },
+    { name: '无力感',   x: 0.78, y: 0.18, q: 'escape' },
+    { name: '自毁',     x: 0.94, y: 0.05, q: 'escape' },
+    { name: '幻灭',     x: 0.72, y: 0.22, q: 'escape' },
+    { name: '窒息感',   x: 0.88, y: 0.14, q: 'escape' },
+    { name: '疏离',     x: 0.66, y: 0.34, q: 'escape' },
+    { name: '沮丧',     x: 0.62, y: 0.28, q: 'escape' },
+    { name: '心灰意冷', x: 0.84, y: 0.06, q: 'escape' },
+    { name: '恍惚',     x: 0.90, y: 0.36, q: 'escape' },
+    { name: '颓废',     x: 0.74, y: 0.16, q: 'escape' },
+    { name: '自怜',     x: 0.60, y: 0.24, q: 'escape' },
+    { name: '虚无',     x: 0.92, y: 0.12, q: 'escape' },
+    { name: '屈服',     x: 0.68, y: 0.10, q: 'escape' },
+  ];
+
+  const plot100 = document.getElementById('scatterPlot100');
+  emotions100.forEach(e => {
+    const dot = document.createElement('div');
+    dot.className = 'emotion-dot';
+    const px = 4 + e.x * 92;
+    const py = 4 + (1 - e.y) * 92;
+    dot.style.left = px + '%';
+    dot.style.top  = py + '%';
+    const c = colorMap[e.q];
+    dot.innerHTML = `<div class="dot" style="background:${c}"></div><div class="dot-label">${e.name}</div>`;
+    dot.title = `${e.name}  (失控度:${e.x.toFixed(2)}, 推动度:${e.y.toFixed(2)})`;
+    plot100.appendChild(dot);
+  });
+</script>
+</body>
+</html>
